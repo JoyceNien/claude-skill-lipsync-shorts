@@ -46,12 +46,28 @@ python lipsync_shorts.py --song song.mp3 --take a.mp4 --take b.mp4 --start 62 --
 | `--nudge-ms 33` | 嘴型整體微調；正值表示畫面往後延，30fps 下一格約 33 ms |
 | `--font` / `--font-size` / `--line-chars` | 字幕字型、大小、單行字數（超過自動折兩行） |
 | `--lyric-lead 0.1` | 字幕比唱早出現幾秒 |
+| `--no-burn-subs` | 歌詞不燒進畫面，只輸出 `short.srt`（有 `--lrc` 時一律會另存 .srt） |
 | `--min-confidence 1.15` | 對齊信心門檻（最佳峰值 ÷ 次佳峰值），低於就停止 |
 
 ## 嘴型對不上時怎麼辦
 1. 打開 `.plan.json`，看每個 take 的 `offset`。如果某個 take 差了整數拍（例如剛好 0.5 秒或 1 秒的倍數），就是對錯位置了，改用 `--offset` 手動指定。
 2. 全片都差一點點：看「ㄅ、ㄆ、ㄇ」這類閉嘴唇的音，用 `--nudge-ms` 每次調 ±33 ms 再試。
 3. 只有某一段不準：通常是那個 take 拍攝時播放器卡頓，換掉那個 take 或重拍。
+
+## 接上 Editkin（選用，做封面／色調／字幕樣式）
+[Editkin](https://github.com/Hao0321/Editkin) 沒有命令列，是用 MCP 讓 AI 操作，所以要在**你電腦本機的 Claude Code** 使用（雲端 session 連不到）。
+
+1. 安裝 Editkin（建議 0.34.0 以上），打開它的設定，找連接 AI 應用程式的選項，選 Claude Code。
+2. 確認 Claude Code 看得到 Editkin：
+   ```powershell
+   claude mcp list
+   ```
+3. 跟 Claude 說「對嘴，剪好後用 Editkin 做封面跟字幕樣式」。流程是：本腳本負責對齊與剪接（嘴型準不準靠這一步），
+   出片時加 `--no-burn-subs` 留乾淨畫面和 `.srt`，再交給 Editkin 做**不動時間軸**的後製。
+   Claude 會在最後檢查 Editkin 的成品長度；若被重剪，會改交原本的成片。
+
+注意：Editkin 0.34.0 的 AI 剪輯一定先經過 `make_video`（它會自己剪整支片）。如果它把對嘴成片重剪了，嘴型就會跑掉，
+這時請改在 Editkin 裡手動加封面與字幕。
 
 ## 已知限制
 - 拍點偵測是簡易版：節奏很自由、或沒有鼓的歌，切點可能不在拍上。

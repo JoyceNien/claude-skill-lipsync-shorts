@@ -52,6 +52,24 @@ python scripts/lipsync_shorts.py --song SONG --take A --take B --start S --end E
 - 抽 2–3 張有歌詞的畫面（`ffmpeg -ss T -i OUT.mp4 -frames:v 1 f.png`）確認字幕位置、折行、字型沒有變成方框；
 - 告訴使用者：嘴型要用人眼看「ㄅㄆㄇ」閉唇音，機器只能保證對齊原曲。
 
+有 `--lrc` 時一律另存 `OUT.srt`（成片時間軸，0 秒起算）。要交給 Editkin 做字幕樣式就加 `--no-burn-subs`，畫面不燒字。
+
+## 3.5 Editkin 後製（選用）
+
+只在使用者要求「用 Editkin」「做封面」「套風格」，而且本次對話**真的有 Editkin 的 MCP 工具**時才做。
+Editkin 沒有命令列，只能透過它的 MCP 工具操作；雲端 session 連不到使用者電腦上的 Editkin，要在使用者 Windows／Mac 本機的 Claude Code 跑。
+找不到 Editkin 工具就說明怎麼連接（見 README「接上 Editkin」），不要猜工具名稱。
+
+**對嘴的時間軸由本腳本負責，Editkin 只做不動時間的後製。**
+
+1. 先照第 3 節出片；要讓 Editkin 加字幕就用 `--no-burn-subs`，並把 `OUT.srt` 一起交出去。
+2. 開始前讀 Editkin 工具清單與參數說明（每版不同；v0.34.0 起新的 AI 剪輯一定從 `make_video` 開始，舊的 Video Autopilot 已停用）。
+3. 素材只給**一支成片**，並在指示裡寫明：不剪、不裁頭尾、不變速、不換或混音樂、不加轉場，保留原音軌。
+4. 可以交給 Editkin 的：封面、整體色調／look、字幕樣式（匯入 `OUT.srt`）、標題文字、匯出。
+5. Editkin 匯出後驗證：`ffprobe` 解析度仍是 1080x1920、長度與 `OUT.mp4` 相差不超過 1 格（1/fps 秒）；
+   抽有歌詞的畫面確認字幕時間沒跑掉。
+   長度不同或有重剪 → **不要交這支**，交回 `OUT.mp4`，並告訴使用者 Editkin 改了剪輯，建議在 Editkin 裡手動做後製。
+
 ## 4. 使用者回報「嘴型對不上」
 
 | 症狀 | 處理 |
@@ -65,7 +83,7 @@ python scripts/lipsync_shorts.py --song SONG --take A --take B --start S --end E
 
 `--assign 1:05-1:15=a.mp4`（或 `=2` 表示第 2 個 `--take`；可重複；區間內只用該 take，邊界離拍點 `--snap` 秒內會吸到拍點）、
 `--beats-per-cut`、`--min-seg 0.8`、`--offset TAKE=SEC`、`--nudge-ms`、`--font`、`--font-size 78`、
-`--line-chars 12`（單行字數上限，超過自動折兩行）、`--lyric-lead 0.1`、`--min-confidence 1.15`、`--fps 30`、`--crf 18`、`--keep-temp`。
+`--line-chars 12`（單行字數上限，超過自動折兩行）、`--no-burn-subs`（只出 .srt 不燒字）、`--lyric-lead 0.1`、`--min-confidence 1.15`、`--fps 30`、`--crf 18`、`--keep-temp`。
 
 ## 拍攝建議（使用者還沒拍時告訴他）
 

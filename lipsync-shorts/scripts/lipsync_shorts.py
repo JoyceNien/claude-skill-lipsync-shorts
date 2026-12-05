@@ -427,8 +427,9 @@ def ass_time(t: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def write_ass(rows: list[tuple[float, str]], start: float, dur: float, out: Path,
-              font: str, size: int, limit: int, lead: float) -> int:
+def lyric_events(rows: list[tuple[float, str]], start: float, dur: float,
+                 lead: float) -> list[tuple[float, float, str]]:
+    """歌詞轉成成片時間軸上的 (開始, 結束, 文字)。"""
     events = []
     for i, (t, lyric) in enumerate(rows):
         if not lyric:
@@ -440,8 +441,15 @@ def write_ass(rows: list[tuple[float, str]], start: float, dur: float, out: Path
         a, b = max(0.0, a), min(dur - 0.05, b)
         if b - a < 0.3:
             continue
+        events.append((a, b, lyric))
+    return events
+
+
+def write_ass(events: list[tuple[float, float, str]], out: Path, font: str, size: int, limit: int) -> None:
+    lines = []
+    for a, b, lyric in events:
         safe = lyric.replace("{", "(").replace("}", ")")
-        events.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Lyric,,0,0,0,,{wrap_line(safe, limit)}")
+        lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Lyric,,0,0,0,,{wrap_line(safe, limit)}")
     out.write_text(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\n\n"
         "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
@@ -449,8 +457,23 @@ def write_ass(rows: list[tuple[float, str]], start: float, dur: float, out: Path
         "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         "Style: Lyric,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,6,2,2,80,80,%d,1\n\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n%s\n"
-        % (W, H, font, size, int(H * 0.25), "\n".join(events)), encoding="utf-8")
-    return len(events)
+        % (W, H, font, size, int(H * 0.25), "\n".join(lines)), encoding="utf-8")
+
+
+def srt_time(t: float) -> str:
+    ms = int(round(max(0.0, t) * 1000))
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def write_srt(events: list[tuple[float, float, str]], out: Path, limit: int) -> None:
+    """給 Editkin 等剪輯軟體匯入的字幕檔；時間以成片 0 秒起算，相鄰字幕不重疊。"""
+    blocks = []
+    for n, (a, b, lyric) in enumerate(events, 1):
+        if n < len(events):
+            b = min(b, events[n][0] - 0.001)
+        text = wrap_line(lyric, limit).replace(r"\N", "\n")
+        blocks.append(f"{n}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n")
+    out.write_text("\n".join(blocks), encoding="utf-8")
 
 
 # ───────────────────────────── 5. 出片
@@ -506,6 +529,8 @@ def main(argv=None) -> int:
     ap.add_argument("--lyric-lead", type=float, default=0.1, help="字幕比唱早出現的秒數")
     ap.add_argument("--min-confidence", type=float, default=1.15,
                     help="對齊信心（最佳÷次佳峰值）低於此值就停止，預設 1.15")
+    ap.add_argument("--no-burn-subs", action="store_true",
+                    help="不把歌詞燒進畫面，只輸出 .srt（交給 Editkin 等軟體做字幕樣式）")
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--plan-only", action="store_true", help="只產生 plan.json，不出片")
     ap.add_argument("--keep-temp", action="store_true")
@@ -586,10 +611,15 @@ def main(argv=None) -> int:
     try:
         ass = None
         if args.lrc:
-            ass = work / "lyrics.ass"
-            n = write_ass(parse_lrc(args.lrc), args.start, dur, ass, args.font, args.font_size,
-                          args.line_chars, args.lyric_lead)
-            print(f"  歌詞字幕 {n} 行")
+            events = lyric_events(parse_lrc(args.lrc), args.start, dur, args.lyric_lead)
+            srt = out.with_suffix(".srt")
+            write_srt(events, srt, args.line_chars)
+            if args.no_burn_subs:
+                print(f"  歌詞字幕 {len(events)} 行（未燒入畫面），已寫入 {srt}")
+            else:
+                ass = work / "lyrics.ass"
+                write_ass(events, ass, args.font, args.font_size, args.line_chars)
+                print(f"  歌詞字幕 {len(events)} 行，另存 {srt}")
         render(takes, segs, args.song, args.start, dur, args.fps, ass, str(out), work, args.crf)
     finally:
         if args.keep_temp:
